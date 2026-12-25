@@ -119,7 +119,7 @@ body.puzzle #decl,body.puzzle #keys,body.puzzle #act,body.puzzle #xh,body.puzzle
 #pzRet{position:absolute;left:0;top:0;width:28px;height:28px;margin:-14px 0 0 -14px;border:1.5px solid var(--paper);border-radius:50%;pointer-events:none;z-index:3;opacity:.85}
 #pzRet::after{content:"";position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px;background:var(--paper);border-radius:50%}
 #pz.gun #pzRet{border-color:var(--seal)}
-#pz.hand #pzRet{width:18px;height:18px;margin:-9px 0 0 -9px;border-style:dashed}
+#pz.hand #pzRet{width:24px;height:24px;margin:-12px 0 0 -12px;border:2px dashed var(--paper);opacity:1;box-shadow:0 0 0 1.5px rgba(8,8,10,.7),inset 0 0 0 1.5px rgba(8,8,10,.55)}#pz.hand #pzRet::after{width:4px;height:4px;margin:-2px;box-shadow:0 0 0 1.5px rgba(8,8,10,.7)}
 body.touch .fc{width:46px;height:46px;font-size:26px}
 body.touch .pzTop{left:calc(150px + env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));padding:6px 10px 8px}body.touch .pzTop .sent{font-size:15px}body.touch.puzzle #touch{visibility:hidden}
 body.touch #pzRet{display:none}
@@ -682,7 +682,7 @@ const FACTS = [
 
 /* =====================================================  渲染  */
 let mode = "fp", state = "title";
-// 放著一分鐘沒人動，就自動回去播片頭動畫：不管在主畫面還是玩到一半（進度重來）。這個監聽要最先註冊，別的處理把事件攔掉之前就先記到
+// 放著一分鐘沒人動，就回到最開始要按一下才播片頭的那個畫面，停在那裡等下一個人：不管在主畫面還是玩到一半（進度重來）。這個監聽要最先註冊，別的處理把事件攔掉之前就先記到
 let IDLE_T = performance.now(); const IDLE_MS = 60000;
 for (const ev of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"]) addEventListener(ev, () => { IDLE_T = performance.now(); }, { capture: true, passive: true });
 const renderer = new THREE.WebGLRenderer({ canvas: $("c"), antialias: true, powerPreference: "high-performance" });
@@ -1590,10 +1590,11 @@ function plan(from, goal){ const ra = roomOf(from.x, from.z), rb = roomOf(goal.x
 const heroMat = echoMat(0xd9ccaa, 7, [0], { unique: true, glow: 0.13 }), hero = blocky(heroMat); hero.aiming = true; scene.add(hero.g); hero.g.visible = false;
 const heroGun = new THREE.Group(); scene.add(heroGun);   // 每一幀放進主角右手的掌心
 const holder = new THREE.Group(); vmScene.add(holder); let gunReady = false, gunProto = null;
-const worldGun = new THREE.Group(); scene.add(worldGun); const brassHero = echoMat(0xa8aca4, 7, [0], { unique: true, glow: 0.12 }), brassWorld = echoMat(0xa8aca4, 7, [10], { glow: 0.08, unique: true });   // 磷化鋼的灰，原本左輪是黃銅色
+const worldGun = new THREE.Group(); scene.add(worldGun); const brassHero = echoMat(0x7f93c4, 7, [0], { unique: true, glow: 0.12 }), brassWorld = echoMat(0x7f93c4, 7, [10], { glow: 0.08, unique: true });   // 藍鋼色：俯視時看得出是鋼，字元模式裡也不會變成銀白
 function fixOrbit(sc){ const bad = sc.getObjectByName("Cube008"); if (!bad || !bad.parent) return; const mat = bad.material, par = bad.parent, ring = new THREE.Group(), geo = new THREE.OctahedronGeometry(1, 0); par.remove(bad); ring.position.set(2.38, 2.65, -0.01);
   for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, m = new THREE.Mesh(geo, mat); m.position.set(0, Math.cos(a) * 3.05, Math.sin(a) * 3.05); m.rotation.x = a; m.scale.set(0.6, 0.08, 0.5); ring.add(m); } par.add(ring); }
 // 四五手槍 M1911A1（國造 T51）：模型是真實尺寸，換算成原本那把左輪的單位，握把前緣和扳機對到原本的位置，第一人稱的握法照用
+let VM_STEEL = 0x6a90ea, VM_GRIP = 0xe8903e;   // 走路時字元版那把：鋼件是藍鋼色、握把是琥珀色
 const GUN_U = { s: 2.78, dx: -0.488, dy: 0.0058, grip: new V3(-0.375, -0.123, 0), muzzle: new V3(0.114, 0.038, 0), m: 0.36 };
 function setupGun(obj){ obj.scale.multiplyScalar(GUN_U.s); obj.position.set(GUN_U.dx, GUN_U.dy, -0.006);
   const wrap = new THREE.Group(); wrap.add(obj);
@@ -1604,7 +1605,7 @@ function setupGun(obj){ obj.scale.multiplyScalar(GUN_U.s); obj.position.set(GUN_
   obj.traverse(o => { if (o.isMesh && o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <dithering_fragment>", "#include <dithering_fragment>\ngl_FragColor.a=0.9;"); }; m.transparent = false; m.needsUpdate = true; } } });
   gunProto = wrap.clone(true); gunProto.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone(); });
   // 走路時畫面右下那把會被換成字元：磷化的深色太暗會整把消失，這裡的顏色調亮，解謎畫面裡那把（gunProto）維持真實的深色
-  obj.traverse(o => { if (o.isMesh && o.material && o.material.color) { const c = o.material.color, l = Math.max(c.r, c.g, c.b); o.material.color.multiplyScalar(l < 0.03 ? 9 : 4); } });
+  obj.traverse(o => { if (o.isMesh && o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) { const gr = /grip/i.test(m.name || ""); m.color = new THREE.Color(gr ? VM_GRIP : VM_STEEL).convertSRGBToLinear(); m.metalness = gr ? 0.2 : 0.5; m.roughness = gr ? 0.5 : 0.34; m.needsUpdate = true; } });
   const inner = new THREE.Group(); inner.add(wrap); inner.rotation.y = Math.PI / 2; inner.position.set(0, -GUN_U.grip.y * 0.6, 0); holder.add(inner); holder.scale.setScalar(GUN_U.m); gunReady = true; }
 function loadGun(){ let need = 2; const done = () => { if (--need > 0) return; $("modeFp").disabled = $("modeTd").disabled = false; if (!document.querySelector("#tmenu .mi.sel:not(:disabled)")) selMi($("modeFp")); };
   loadOfficers(() => { if (OFF_POOL.length) { resetEnemies(); setMode(mode); } done(); });
@@ -1799,10 +1800,14 @@ function hear(p, R, sus, reach){ reach = reach || reachFrom(roomOf(p.x, p.z)); l
     if (e.button === 0) trigger(); if (e.button === 2) { mouse.r = true; setHold(true); } });
   addEventListener("mouseup", e => { if (e.button === 2 && mouse.r) { mouse.r = false; if (!keys.ShiftLeft && !keys.ShiftRight) setHold(false); } });
   addEventListener("contextmenu", e => e.preventDefault());
-  addEventListener("mousemove", e => { mouse.x = e.clientX; mouse.y = e.clientY; if (state !== "play" || mode !== "fp" || pz || (!locked && !freeLook)) return; mouse.dx += e.movementX || 0; mouse.dy += e.movementY || 0; });
-  document.addEventListener("pointerlockchange", () => { locked = document.pointerLockElement === cv; if (!locked && state === "play" && mode === "fp" && !freeLook && !pz) setPause(true); });
+  addEventListener("mousemove", e => { mouse.x = e.clientX; mouse.y = e.clientY; if (state !== "play" || mode !== "fp" || pz || (!locked && !freeLook)) return; const dx = e.movementX || 0, dy = e.movementY || 0, m = Math.hypot(dx, dy);
+    if (LOOK.skip > 0) { LOOK.skip--; return; } if (m > Math.max(LOOK.floor, LOOK.avg * 9)) { LOOK.bad++; return; } LOOK.avg += (m - LOOK.avg) * 0.08; mouse.dx += dx; mouse.dy += dy; });
+  addEventListener("mouseover", e => { if (!e.relatedTarget) LOOK.skip = 1; });
+  document.addEventListener("pointerlockchange", () => { locked = document.pointerLockElement === cv; LOOK.skip = 2; if (!locked && state === "play" && mode === "fp" && !freeLook && !pz) setPause(true); });
 }
-function grab(){ if (isTouch || mode !== "fp") { freeLook = true; return; } freeLook = false; let p; try { p = $("c").requestPointerLock(); } catch (e) {} if (p && p.catch) p.catch(() => {});
+const LOOK = { skip: 0, avg: 4, floor: 220, bad: 0 };
+function grab(){ if (isTouch || mode !== "fp") { freeLook = true; return; } freeLook = false; const c = $("c"), plain = () => { try { const q = c.requestPointerLock(); if (q && q.catch) q.catch(() => {}); } catch (e) {} };
+  let p = null; try { p = c.requestPointerLock({ unadjustedMovement: true }); } catch (e) { plain(); } if (p && p.catch) p.catch(e => { if (!locked) plain(); });
   setTimeout(() => { if (!locked && state === "play") freeLook = true; }, 700); }
 { const L = $("touch"), pl = $("padL"), pr = $("padR"), tc = {};
   const knob = (pad, x, y) => { pad.firstElementChild.style.transform = `translate(${x * 34}px,${y * 34}px)`; };
@@ -2176,6 +2181,9 @@ function elbowFor(W){ const S = ARM.S, n = W.clone().sub(S); let d = n.length();
   return S.clone().addScaledVector(n, a).addScaledVector(p, h); }
 // 伸手抓字：讓指尖落在那個字上，不是手腕
 function tipOnRay(cx, cy, R){ const W = wristOnRay(cx, cy, new V3(), R), f = W.clone().sub(elbowFor(W)).normalize(); return W.addScaledVector(f, -0.15); }
+// 真的伸出去：整隻手臂幾乎打直，從肩膀經過那個字，指尖落在字上，手指朝畫面裡面指
+function reachTo(x, y){ const d = pzRay(x, y, 1).normalize(), S = ARM.S, Rt = ARM.MX * 0.96 + 0.15, b = d.dot(S), c = S.lengthSq() - Rt * Rt, disc = b * b - c;
+  const T = d.multiplyScalar(disc > 0 ? b + Math.sqrt(disc) : Math.max(0.3, b)); return T.addScaledVector(T.clone().sub(S).normalize(), -0.15); }
 function pzRay(x, y, d){ const v = new V3(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1, 0.5).unproject(A3.C).normalize(); return v.multiplyScalar(d / -v.z); }
 function orientTo(obj, fwd, up){ const z = _v1.copy(fwd).negate().normalize(), x = _v2.crossVectors(up, z).normalize(), y = _v3.crossVectors(z, x); obj.quaternion.setFromRotationMatrix(_m4b.makeBasis(x, y, z)); }
 function armTip(){ const p = A3 ? (A3.M ? A3.M.armG.localToWorld(new V3(0, -0.01, -0.16)) : A3.hand.localToWorld(new V3(0, 0, -0.13))).project(A3.C) : new V3(); return { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight }; }
@@ -2187,9 +2195,10 @@ function arm3DTick(raw){ if (!A3 || !pz) return; const { R, C } = A3, w = innerW
   if (pz.gun) { const T = pzRay(pz.cx, pz.cy, 2.4); armLean(pz.cx, pz.cy, kl); const sp = ndcOff(pz.cx, pz.cy, 0.4, -0.44, 0.68, 0.42, -0.6); W = wristOnRay(sp.x, sp.y, new V3(), ARM.MX * 0.93); aim = T.clone().sub(W).normalize(); curl = [1.35, 1.45, 1.45, 1.4]; thumbC = 1.0; }
   else { const Rc = pz.reach, setIt = (pz.setOn || pz.autoSet) && pz.got.every(Boolean), b = setIt ? pzBarRect() : null;
     if (setIt) armLean(b.x, b.y, kl); else if (Rc && Rc.out) armLean(Rc.x, Rc.y, 1 - Math.exp(-raw * 12)); else armLean(pz.cx, pz.cy, kl);
-    const sp = ndcOff(pz.cx, pz.cy, 0.24, -0.32); let tgt = wristOnRay(sp.x, sp.y, new V3(), ARM.MX * 0.8); curl = [0.32, 0.28, 0.34, 0.42];
+    const sp = ndcOff(pz.cx, pz.cy, 0.3, -0.42, 0.86, 0.5, -0.95); let tgt = wristOnRay(sp.x, sp.y, new V3(), ARM.MX * 0.74); curl = [0.32, 0.28, 0.34, 0.42];
     if (setIt) { tgt = tipOnRay(b.x, b.y, ARM.MX * 0.94); curl = [0.08, 0.06, 0.08, 0.1]; k = 1 - Math.exp(-raw * 10); }
-    else if (Rc) { const far = tipOnRay(Rc.x, Rc.y, ARM.MX * 0.97); if (Rc.out) { const e = Math.min(1, Rc.t / PZ.reach), q = 1 - (1 - e) * (1 - e); if (!Rc.from) Rc.from = A3.W.clone(); tgt = Rc.from.clone().lerp(far, q); curl = [0.05, 0.02, 0.05, 0.1]; k = 1; }
+    // 伸手：先往回收一點蓄力，再一口氣把整隻手臂伸直，指尖落在那個字上
+    else if (Rc) { const far = reachTo(Rc.x, Rc.y); if (Rc.out) { const e = Math.min(1, Rc.t / PZ.reach), q = e < 0.18 ? -0.07 * Math.sin(Math.PI * e / 0.18) : 1 - Math.pow(1 - (e - 0.18) / 0.82, 3); if (!Rc.from) Rc.from = A3.W.clone(); tgt = Rc.from.clone().lerp(far, q); curl = [0.05, 0.02, 0.05, 0.1]; k = 1; }
       else { if (!Rc.back) Rc.back = far.clone(); const e = Math.min(1, Rc.t / PZ.back); tgt = Rc.back.clone().lerp(tgt, e * e); curl = Rc.c ? [1.2, 1.25, 1.25, 1.2] : [0.9, 0.9, 0.9, 0.9]; thumbC = Rc.c ? 0.9 : 0.6; k = 1; } }
     W = tgt; aim = W.clone().sub(ARM.S).normalize(); }
   A3.W.lerp(W, k); const wasFirst = A3.first; A3.first = false; W = A3.W;
@@ -2208,7 +2217,7 @@ function arm3DTick(raw){ if (!A3 || !pz) return; const { R, C } = A3, w = innerW
   A3.cuff.position.copy(wrist).addScaledVector(d, -0.04); A3.cuff.quaternion.copy(A3.sleeve.quaternion);
   // 槍口火光和彈道
   A3.fl -= raw; const fire = A3.fl > 0 && pz.gun; A3.muzzle.visible = A3.tracer.visible = fire; A3.flash.intensity = fire ? 2.4 : 0;
-  if (fire) { const m = A3.M && A3.M.gunN ? A3.M.sock.localToWorld(GUN_U.muzzle.clone()) : A3.mz.getWorldPosition(new V3()); A3.muzzle.position.copy(m); A3.muzzle.material.rotation = Math.random() * 6; A3.flash.position.copy(m); const T = A3.shotT || m, dd = T.clone().sub(m); A3.tracer.position.copy(m).addScaledVector(dd, 0.5); A3.tracer.scale.set(1, dd.length(), 1); A3.tracer.quaternion.setFromUnitVectors(new V3(0, 1, 0), dd.normalize()); } }
+  if (fire) { const m = A3.M && A3.M.gunN ? A3.M.gunN.localToWorld(GUN_U.muzzle.clone()) : A3.mz.getWorldPosition(new V3()); A3.muzzle.position.copy(m); A3.muzzle.material.rotation = Math.random() * 6; A3.flash.position.copy(m); const T = A3.shotT || m, dd = T.clone().sub(m); A3.tracer.position.copy(m).addScaledVector(dd, 0.5); A3.tracer.scale.set(1, dd.length(), 1); A3.tracer.quaternion.setFromUnitVectors(new V3(0, 1, 0), dd.normalize()); } }
 function pzRender(){ if (pz && A3) A3.R.render(A3.S, A3.C); }
 // 第一人稱的右手：在 Blender 裡從主角的 MPFB 身體和夾克切下前臂和手，做了六個手勢（放鬆、伸手、抓、按、握槍、扣扳機），左輪的握法也在 Blender 裡對好
 // 載入以後就換掉上面那隻幾何拼的手；還沒載入或載不起來時，先用那隻頂著
@@ -2220,7 +2229,7 @@ function setupArmModel(g){ const root = g.scene, armG = new THREE.Group(); armG.
   const mixer = new THREE.AnimationMixer(root), act = {}; for (const clip of g.animations) { const a = mixer.clipAction(clip); a.play(); a.setEffectiveWeight(0); act[clip.name] = a; }
   const sock = root.getObjectByName("GunSocket"), elb = root.getObjectByName("ElbowSocket");
   // 四五手槍：已經換算成原本左輪的單位，握把和扳機的位置跟原本一樣，直接掛到手心的 GunSocket
-  let gunN = null; if (gunProto && sock) { gunN = gunProto.clone(true); sock.add(gunN); }
+  let gunN = null; if (gunProto && sock) { gunN = gunProto.clone(true); gunN.position.y = 0.025; sock.add(gunN); }
   for (const k in act) act[k].setEffectiveWeight(k === "grip" ? 1 : 0); mixer.update(0); armG.updateMatrixWorld(true);
   const rel = new THREE.Matrix4().copy(armG.matrixWorld).invert().multiply(sock.matrixWorld);
   const jm = new THREE.MeshStandardMaterial({ color: lin(COL.arm_jacket[0]), roughness: 0.92 });
@@ -2256,7 +2265,7 @@ function armModelTick(raw, W, aim, fwd, kick, up){ const M = A3.M, Rc = pz.reach
   const e = M.elb.getWorldPosition(new V3()), d = e.clone().sub(ARM.S), L = d.length(); d.normalize();
   M.ext.position.copy(ARM.S).addScaledVector(d, L * 0.5); M.ext.scale.set(1, L, 1); M.ext.quaternion.setFromUnitVectors(new V3(0, 1, 0), d); M.ball.position.copy(e);
   // 槍口：正規化槍座標裡槍管前端
-  if (pz.gun && M.gunN) A3.mz.position.copy(M.sock.localToWorld(GUN_U.muzzle.clone())).sub(A3.gun.position).applyQuaternion(A3.gun.quaternion.clone().invert()); }
+  if (pz.gun && M.gunN) A3.mz.position.copy(M.gunN.localToWorld(GUN_U.muzzle.clone())).sub(A3.gun.position).applyQuaternion(A3.gun.quaternion.clone().invert()); }
 
 
 /* =====================================================  子彈打到人  */
@@ -2505,7 +2514,7 @@ function realPass(){ const R = REAL, w = renderer.domElement.width, h = renderer
   cam.aspect = asp; cam.updateProjectionMatrix(); heroReal(false); par.add(hero.g); asciiMat.uniforms.tReal.value = R.rt.texture; }
 function idleTick(){ const now = performance.now(); if (state === "cine" || ENDFX || BOOT.B.on) { IDLE_T = now; return; } if (now - IDLE_T > IDLE_MS) { IDLE_T = now; attract(); } }
 function attract(){ try { if (ENDFX) ENDFX.finish(); } catch (e) {} try { if (pz) closePZ(true); } catch (e) {} try { if (IN) clearTimeout(IN.tm); IN = null; introAmb(false); } catch (e) {}
-  if (state !== "title") home(); BOOT.replay(); }
+  if (state !== "title") home(); BOOT.toGate(); }
 function frame(now){ requestAnimationFrame(frame); const raw = Math.min(0.05, (now - last) / 1000); last = now; tick(raw); render(); pzRender(); adaptRes(raw); idleTick(); }
 
 /* =====================================================  把靜態的東西合併，減少繪製次數  */
@@ -3083,7 +3092,7 @@ function bootInit(){
   // 時間軸（秒）：游標閃、位元組由一個到滿、停一下、名字蓋上去、存檔離開、聲音擴散、主畫面
   const TL = { s1: 0.35, T1: 3.2, s2: 3.7, T2: 3.3, sub: 7.3, morph: 8.05, ML: 1.6, MF: 0.5, colon: 10.6, w: 10.76, q: 10.92, enter: 11.15, OL: 1.65, OF: 0.62, XF: 0.6 };
   const SUB = ":%s/耳目/主角/g";
-  const B = { on: true, phase: "gate", t: 0, silent: false, paused: false, kbd: false };
+  const B = { on: true, phase: "gate", t: 0, silent: false, paused: false, kbd: false, clk: 0 };
   let W = 0, H = 0, dpr = 1, fs = 12, cw = 7, ch = 14, cols = 80, rows = 30, X0 = 0, Y0 = 0;
   let L = null, L2 = null, MO = null, toks = [], bytesN = 0, lines = 0, gch = null, gco = null, cum = null, NC = 0, lr0 = 0, lc0 = 0;
   let r1 = 1.8, k1 = 2, r2 = 26, k2 = 1, scr = [], cur = -1, cmd = "", ruler = [1, 1], t0 = 0, raf = 0, OUT = null, built = null;
@@ -3146,9 +3155,25 @@ function bootInit(){
 
   // 打字聲：機械鍵盤，一聲清脆的喀加上鍵帽撞底的悶聲。快起來就像老印表機在跑
   let bus = null; function kbBus(){ if (!AC) return null; if (!bus) { bus = AC.createGain(); bus.gain.value = 0.85; bus.connect(AC.destination); } return bus; }
-  function click(at = 0, v = 1){ const d = kbBus(); if (!d || B.silent) return; noise(0.011, 0.15 * v, "bandpass", rand(2600, 4300), rand(2000, 3000), 1.5, d, at); noise(0.028, 0.11 * v, "bandpass", rand(240, 330), 170, 1.1, d, at + 0.004); }
+  // 只有最前面幾個字是一下一下的敲鍵聲，之後字越冒越快，聲音就併成一個長音，一直延到落成主畫面為止
+  const CLICKS = 7; let tone = null;
+  function toneOn(){ if (tone || B.silent || B.fade || !AC) return; const d = kbBus(); if (!d) return; const t = AC.currentTime;
+    const g = AC.createGain(), lp = AC.createBiquadFilter(), nodes = [];
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.7); g.gain.linearRampToValueAtTime(0.075, t + 5);
+    lp.type = "lowpass"; lp.Q.value = 0.6; lp.frequency.setValueAtTime(520, t); lp.frequency.linearRampToValueAtTime(1300, t + 6);
+    for (const [type, f, a] of [["sine", 110, 0.45], ["triangle", 220, 0.4], ["sine", 220.7, 0.3], ["sine", 330.4, 0.08]]) {
+      const o = AC.createOscillator(), og = AC.createGain(); o.type = type; o.frequency.value = f; og.gain.value = a; o.connect(og); og.connect(g); o.start(t); nodes.push(o); }
+    // 很輕的一層沙沙聲，聽起來像很多鍵糊成一片
+    const nb = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), ch0 = nb.getChannelData(0); for (let i = 0; i < ch0.length; i++) ch0[i] = Math.random() * 2 - 1;
+    const ns = AC.createBufferSource(), bp = AC.createBiquadFilter(), ng = AC.createGain(); ns.buffer = nb; ns.loop = true; bp.type = "bandpass"; bp.frequency.value = 2400; bp.Q.value = 0.8; ng.gain.value = 0.05;
+    ns.connect(bp); bp.connect(ng); ng.connect(g); ns.start(t); nodes.push(ns);
+    g.connect(lp); lp.connect(d); tone = { g, nodes }; }
+  function toneOff(dur = 0.6){ if (!tone || !AC) { tone = null; return; } const t = AC.currentTime, g = tone.g.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + dur);
+    for (const n of tone.nodes) try { n.stop(t + dur + 0.05); } catch (e) {} tone = null; }
+  function click(at = 0, v = 1){ const d = kbBus(); if (!d || B.silent || B.fade) return; if (B.clk >= CLICKS) { toneOn(); return; } B.clk++; key(at, v); }
+  function key(at = 0, v = 1){ const d = kbBus(); if (!d || B.silent) return; noise(0.011, 0.15 * v, "bandpass", rand(2600, 4300), rand(2000, 3000), 1.5, d, at); noise(0.028, 0.11 * v, "bandpass", rand(240, 330), 170, 1.1, d, at + 0.004); }
   function clatter(n, dt, v = 1){ if (n <= 0 || B.silent) return; const k = Math.min(n, 3); for (let j = 0; j < k; j++) click(rand(0, Math.min(0.05, dt)), (n > 3 ? 0.65 : 1) * v); }
-  function enterKey(){ if (B.silent) return; click(0, 1.4); const d = kbBus(); if (d) noise(0.06, 0.22, "lowpass", 700, 160, 1, d, 0.01); }
+  function enterKey(first){ if (B.silent) return; if (!first && B.clk >= CLICKS) { toneOn(); return; } key(0, 1.4); const d = kbBus(); if (d) noise(0.06, 0.22, "lowpass", 700, 160, 1, d, 0.01); }
 
   function advance(t){ const dt = Math.max(0, t - B.t), live = dt < 0.12; B.t = t;
     // 一、位元組一個一個冒出來
@@ -3277,19 +3302,19 @@ function bootInit(){
     M.nl = nl; M.na = na;
     if (u >= M.end + 0.08) crossfade(TL.XF); }
   // 字元淡掉，真正的主畫面在同一個位置浮上來，背後的 3D 字元世界同時亮起來
-  function crossfade(d){ if (B.fade) return; B.fade = true; if (OUT) OUT.fading = true; BOOTCOVER = false;
+  function crossfade(d){ if (B.fade) return; B.fade = true; toneOff(d + 0.2); if (OUT) OUT.fading = true; BOOTCOVER = false;
     try { pulse(new V3(cam.position.x, 1.4, cam.position.z - 3.2), 20, 0xffffff); } catch (e) {}
     if (!B.silent) try { sfx.slam(new V3(P.pos.x + 7, 1.2, P.pos.z - 10)); } catch (e) {}
     cv.style.transition = `opacity ${d}s ease`; cv.style.opacity = "0"; skipEl.classList.remove("on");
     const T = $("title"); T.classList.add("quick"); B.ui = true; revealTitle(); setTimeout(() => { finish(); T.classList.remove("quick"); }, d * 1000 + 60); }
   function revealTitle(){ const t = $("title"); t.classList.remove("pre"); const f0 = [...t.querySelectorAll(".mi")].find(b => !b.disabled && b.offsetParent); if (f0) selMi(f0); if (B.kbd) setTimeout(() => { const f = [...t.querySelectorAll(".mi")].find(b => !b.disabled && b.offsetParent); if (f) f.focus(); }, 700); }
-  function finish(){ BOOTCOVER = false; if (!B.on) return; B.on = false; B.phase = "done"; cancelAnimationFrame(raf); cv.hidden = true; gate.hidden = true; skipEl.hidden = true; if (!B.ui) { B.ui = true; revealTitle(); } gch = gco = cum = null; toks = []; L = null; }
+  function finish(){ BOOTCOVER = false; toneOff(0.25); if (!B.on) return; B.on = false; B.phase = "done"; cancelAnimationFrame(raf); cv.hidden = true; gate.hidden = true; skipEl.hidden = true; if (!B.ui) { B.ui = true; revealTitle(); } gch = gco = cum = null; toks = []; L = null; }
 
   function frameB(now){ if (!B.on) return; raf = requestAnimationFrame(frameB);
     if (B.phase === "gate") { drawBar(((now / 1000) * 1.9) % 1 < 0.55); return; }
     if (B.phase === "wait" || B.paused) return; try { advance((now - t0) / 1000); } catch (e) { console.error(e); finish(); } }
   async function begin(silent = false){ if (B.phase !== "gate") return; B.phase = "wait"; B.silent = silent; gate.classList.add("off");
-    if (!silent) { initAudio(); enterKey(); }
+    B.clk = 0; if (!silent) { initAudio(); enterKey(true); }
     try { await Promise.race([artP, new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
     build(); B.phase = "run"; t0 = performance.now(); setTimeout(() => { if (B.on && !B.out) skipEl.classList.add("on"); }, 1400); }
   function skip(){ if (B.phase === "run" && !B.fade) { B.out = true; crossfade(0.4); } else if (B.fade) finish(); }
@@ -3310,16 +3335,16 @@ function bootInit(){
   // 測試用：靜音跑、停在某一秒、直接跳過
   // 片頭的畫布藏了很久，瀏覽器可能已經把它的內容丟掉，畫什麼都不會出現。遇到這種情況就換一張新的畫布
   function freshCanvas(){ if (!(cx.isContextLost && cx.isContextLost()) && cx.canvas === cv) return; const n = cv.cloneNode(false); cv.replaceWith(n); cv = n; cx = cv.getContext("2d", { willReadFrequently: true }); cv.addEventListener("pointerdown", onPtr); }   // 這張改用不靠顯示卡的畫布，顯示卡重置也不會再被清掉
-  function replay(){ if (B.on) return; freshCanvas(); B.on = true; B.ui = false; B.silent = false; B.fade = false; B.out = false; B.kbd = false; B.paused = false; BOOTCOVER = true;
-    cv.hidden = false; cv.style.transition = ""; cv.style.opacity = ""; gate.hidden = true; skipEl.hidden = false; skipEl.classList.remove("on"); $("title").classList.add("pre");
-    build(); B.phase = "run"; t0 = performance.now(); raf = requestAnimationFrame(frameB); setTimeout(() => { if (B.on && !B.out) skipEl.classList.add("on"); }, 1400); }
-  return { B, begin, skip, finish, replay, seek(t){ B.paused = true; if (t < B.t) { build(); B.t = 0; } advance(t); if (!B.out) drawBar(false); }, play(){ B.paused = false; t0 = performance.now() - B.t * 1000; } };
+  function toGate(){ if (B.on) return; freshCanvas(); B.on = true; B.phase = "gate"; B.ui = false; B.silent = false; B.fade = false; B.out = false; B.kbd = false; B.paused = false; B.clk = 0; BOOTCOVER = true;
+    OUT = null; MO = null; cv.hidden = false; cv.style.transition = ""; cv.style.opacity = ""; gate.hidden = false; gate.classList.remove("off"); skipEl.hidden = false; skipEl.classList.remove("on"); $("title").classList.add("pre");
+    measure(); cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H); cmd = `:e ${BOOT_FILE}`; cur = -2; drawBar(true); raf = requestAnimationFrame(frameB); }
+  return { B, begin, skip, finish, toGate, seek(t){ B.paused = true; if (t < B.t) { build(); B.t = 0; } advance(t); if (!B.out) drawBar(false); }, play(){ B.paused = false; t0 = performance.now() - B.t * 1000; } };
 }
 const BOOT = (() => { try { return bootInit(); } catch (e) { console.error(e); BOOTCOVER = false; for (const id of ["boot", "bootGate", "bootSkip"]) $(id).hidden = true; $("title").classList.remove("pre");
-  return { B: { on: false }, begin(){}, skip(){}, finish(){}, replay(){}, seek(){}, play(){} }; } })();
+  return { B: { on: false }, begin(){}, skip(){}, finish(){}, toGate(){}, seek(){}, play(){} }; } })();
 
 resize(); reset(); setMode("fp"); show("title"); loadGun(); requestAnimationFrame(frame);
-window.__game = { get CINE(){ return CINE; }, attract, get idleT(){ return IDLE_T; }, set idleT(v){ IDLE_T = v; }, get REAL(){ return REAL; }, get CG(){ return CG; }, buildReal, cineGeo, get hero(){ return hero; }, get ENDFX(){ return ENDFX; }, ending, hud, renderDecl, GH, DLG, startGhost, dlgNext, dlgChoose, finishGhost, eggHint, colliders, PORTALS, ROUTES, get state(){ return state; }, get mode(){ return mode; }, P, enemies, FR, doors, INTER, get bt(){ return bt; }, get ty(){ return ty; }, get pz(){ return pz; }, openPZ, closePZ, pzFire, pzGrab, get A3(){ return A3; }, sfx, INK_U, get ALARM(){ return ALARM; }, BOARDS, restoreBoard, aimBoard, aimEnemy, alarm, get near(){ return near; }, stick, aimStick, roomOf,
+window.__game = { LOOK, setVM(a, b){ VM_STEEL = a; VM_GRIP = b; }, get CINE(){ return CINE; }, attract, get idleT(){ return IDLE_T; }, set idleT(v){ IDLE_T = v; }, get REAL(){ return REAL; }, get CG(){ return CG; }, buildReal, cineGeo, get hero(){ return hero; }, get ENDFX(){ return ENDFX; }, ending, hud, renderDecl, GH, DLG, startGhost, dlgNext, dlgChoose, finishGhost, eggHint, colliders, PORTALS, ROUTES, get state(){ return state; }, get mode(){ return mode; }, P, enemies, FR, doors, INTER, get bt(){ return bt; }, get ty(){ return ty; }, get pz(){ return pz; }, openPZ, closePZ, pzFire, pzGrab, get A3(){ return A3; }, sfx, INK_U, get ALARM(){ return ALARM; }, BOARDS, restoreBoard, aimBoard, aimEnemy, alarm, get near(){ return near; }, stick, aimStick, roomOf,
   start(m = "fp"){ BOOT.finish(); initAudio(); setMode(m); reset(); play(false); }, boot: BOOT, setHold, trigger, use, ending, makeSound, closeDoc, openJournal, openDoc, pulse, lights(v){ DBG_LIT = v; }, scene, gait, seated, camo(p, t){ CAMO = p ? { p: new V3(...p), t: new V3(...t) } : null; }, cam, renderer,
   sim(n, dt = 1 / 60){ for (let i = 0; i < n; i++) tick(dt); },
   look(x, z, y = 1.3){ const t = new V3(x, y, z); if (mode === "fp") { cam.position.set(P.pos.x, 1.62, P.pos.z); const d = t.sub(cam.position).normalize(); P.yaw = Math.atan2(-d.x, -d.z); P.pitch = Math.asin(d.y); } else { cam.updateMatrixWorld(); const sp = t.clone().project(cam); mouse.x = (sp.x + 1) / 2 * innerWidth; mouse.y = (1 - sp.y) / 2 * innerHeight; P.face = Math.atan2(t.x - P.pos.x, t.z - P.pos.z); } updatePlayer(0, 0); },
