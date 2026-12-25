@@ -682,6 +682,9 @@ const FACTS = [
 
 /* =====================================================  渲染  */
 let mode = "fp", state = "title";
+// 放著一分鐘沒人動，就自動回去播片頭動畫：不管在主畫面還是玩到一半（進度重來）。這個監聽要最先註冊，別的處理把事件攔掉之前就先記到
+let IDLE_T = performance.now(); const IDLE_MS = 60000;
+for (const ev of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"]) addEventListener(ev, () => { IDLE_T = performance.now(); }, { capture: true, passive: true });
 const renderer = new THREE.WebGLRenderer({ canvas: $("c"), antialias: true, powerPreference: "high-performance" });
 renderer.autoClear = false;
 const RT = new THREE.WebGLRenderTarget(8, 8, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat });
@@ -2500,7 +2503,10 @@ function realPass(){ const R = REAL, w = renderer.domElement.width, h = renderer
   const par = hero.g.parent, asp = cam.aspect; R.scene.add(hero.g); heroReal(true); cam.aspect = w / h; cam.updateProjectionMatrix();
   renderer.setRenderTarget(R.rt); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(R.scene, cam);
   cam.aspect = asp; cam.updateProjectionMatrix(); heroReal(false); par.add(hero.g); asciiMat.uniforms.tReal.value = R.rt.texture; }
-function frame(now){ requestAnimationFrame(frame); const raw = Math.min(0.05, (now - last) / 1000); last = now; tick(raw); render(); pzRender(); adaptRes(raw); }
+function idleTick(){ const now = performance.now(); if (state === "cine" || ENDFX || BOOT.B.on) { IDLE_T = now; return; } if (now - IDLE_T > IDLE_MS) { IDLE_T = now; attract(); } }
+function attract(){ try { if (ENDFX) ENDFX.finish(); } catch (e) {} try { if (pz) closePZ(true); } catch (e) {} try { if (IN) clearTimeout(IN.tm); IN = null; introAmb(false); } catch (e) {}
+  if (state !== "title") home(); BOOT.replay(); }
+function frame(now){ requestAnimationFrame(frame); const raw = Math.min(0.05, (now - last) / 1000); last = now; tick(raw); render(); pzRender(); adaptRes(raw); idleTick(); }
 
 /* =====================================================  把靜態的東西合併，減少繪製次數  */
 function mergeStatics(){ scene.updateMatrixWorld(true); const by = new Map();
@@ -3064,7 +3070,7 @@ const OFFICER_IMG = new Image(); OFFICER_IMG.src = "data:image/png;base64," + OF
 // 主角用同一套燈，但是鏡像：臉朝另一邊，光從右上來，眼睛沒有被遮住
 const BOOT_FILE = "耳目.png";
 function bootInit(){
-  const cv = $("boot"), cx = cv.getContext("2d"), gate = $("bootGate"), skipEl = $("bootSkip");
+  let cv = $("boot"), cx = cv.getContext("2d"); const gate = $("bootGate"), skipEl = $("bootSkip");
   const RAMP = " .:-;i!?7tfjJSZ$$";
   const MONO = 'ui-monospace,"SFMono-Regular",Menlo,Consolas,"Liberation Mono","DejaVu Sans Mono",monospace';
   const SERIF = '"Noto Serif TC","Noto Serif CJK TC","Source Han Serif TC","Songti TC","PMingLiU","MingLiU",serif';
@@ -3291,7 +3297,7 @@ function bootInit(){
     e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return; B.kbd = true; if (B.phase === "gate") begin(); else skip(); }
   addEventListener("keydown", onKey, true);
   addEventListener("keyup", e => { if (B.on) e.stopImmediatePropagation(); }, true);
-  cv.addEventListener("pointerdown", e => { if (!B.on) return; e.preventDefault(); B.kbd = false; if (B.phase === "gate") begin(); else skip(); });
+  const onPtr = e => { if (!B.on) return; e.preventDefault(); B.kbd = false; if (B.phase === "gate") begin(); else skip(); }; cv.addEventListener("pointerdown", onPtr);
   addEventListener("resize", () => { if (!B.on) return; if (B.phase === "gate") { measure(); cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H); cmd = `:e ${BOOT_FILE}`; cur = -2; drawBar(true); } else finish(); });
 
   // 先把兩張半身像解碼好
@@ -3302,13 +3308,18 @@ function bootInit(){
   if (isTouch) gate.querySelector(".k").innerHTML = svg("hand");   // 手機上沒有 Enter，換成一隻點的手
   measure(); cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H); cmd = `:e ${BOOT_FILE}`; cur = -2; drawBar(true); raf = requestAnimationFrame(frameB);
   // 測試用：靜音跑、停在某一秒、直接跳過
-  return { B, begin, skip, finish, seek(t){ B.paused = true; if (t < B.t) { build(); B.t = 0; } advance(t); if (!B.out) drawBar(false); }, play(){ B.paused = false; t0 = performance.now() - B.t * 1000; } };
+  // 片頭的畫布藏了很久，瀏覽器可能已經把它的內容丟掉，畫什麼都不會出現。遇到這種情況就換一張新的畫布
+  function freshCanvas(){ if (!(cx.isContextLost && cx.isContextLost()) && cx.canvas === cv) return; const n = cv.cloneNode(false); cv.replaceWith(n); cv = n; cx = cv.getContext("2d", { willReadFrequently: true }); cv.addEventListener("pointerdown", onPtr); }   // 這張改用不靠顯示卡的畫布，顯示卡重置也不會再被清掉
+  function replay(){ if (B.on) return; freshCanvas(); B.on = true; B.ui = false; B.silent = false; B.fade = false; B.out = false; B.kbd = false; B.paused = false; BOOTCOVER = true;
+    cv.hidden = false; cv.style.transition = ""; cv.style.opacity = ""; gate.hidden = true; skipEl.hidden = false; skipEl.classList.remove("on"); $("title").classList.add("pre");
+    build(); B.phase = "run"; t0 = performance.now(); raf = requestAnimationFrame(frameB); setTimeout(() => { if (B.on && !B.out) skipEl.classList.add("on"); }, 1400); }
+  return { B, begin, skip, finish, replay, seek(t){ B.paused = true; if (t < B.t) { build(); B.t = 0; } advance(t); if (!B.out) drawBar(false); }, play(){ B.paused = false; t0 = performance.now() - B.t * 1000; } };
 }
 const BOOT = (() => { try { return bootInit(); } catch (e) { console.error(e); BOOTCOVER = false; for (const id of ["boot", "bootGate", "bootSkip"]) $(id).hidden = true; $("title").classList.remove("pre");
-  return { B: { on: false }, begin(){}, skip(){}, finish(){}, seek(){}, play(){} }; } })();
+  return { B: { on: false }, begin(){}, skip(){}, finish(){}, replay(){}, seek(){}, play(){} }; } })();
 
 resize(); reset(); setMode("fp"); show("title"); loadGun(); requestAnimationFrame(frame);
-window.__game = { get CINE(){ return CINE; }, get REAL(){ return REAL; }, get CG(){ return CG; }, buildReal, cineGeo, get hero(){ return hero; }, get ENDFX(){ return ENDFX; }, ending, hud, renderDecl, GH, DLG, startGhost, dlgNext, dlgChoose, finishGhost, eggHint, colliders, PORTALS, ROUTES, get state(){ return state; }, get mode(){ return mode; }, P, enemies, FR, doors, INTER, get bt(){ return bt; }, get ty(){ return ty; }, get pz(){ return pz; }, openPZ, closePZ, pzFire, pzGrab, get A3(){ return A3; }, sfx, INK_U, get ALARM(){ return ALARM; }, BOARDS, restoreBoard, aimBoard, aimEnemy, alarm, get near(){ return near; }, stick, aimStick, roomOf,
+window.__game = { get CINE(){ return CINE; }, attract, get idleT(){ return IDLE_T; }, set idleT(v){ IDLE_T = v; }, get REAL(){ return REAL; }, get CG(){ return CG; }, buildReal, cineGeo, get hero(){ return hero; }, get ENDFX(){ return ENDFX; }, ending, hud, renderDecl, GH, DLG, startGhost, dlgNext, dlgChoose, finishGhost, eggHint, colliders, PORTALS, ROUTES, get state(){ return state; }, get mode(){ return mode; }, P, enemies, FR, doors, INTER, get bt(){ return bt; }, get ty(){ return ty; }, get pz(){ return pz; }, openPZ, closePZ, pzFire, pzGrab, get A3(){ return A3; }, sfx, INK_U, get ALARM(){ return ALARM; }, BOARDS, restoreBoard, aimBoard, aimEnemy, alarm, get near(){ return near; }, stick, aimStick, roomOf,
   start(m = "fp"){ BOOT.finish(); initAudio(); setMode(m); reset(); play(false); }, boot: BOOT, setHold, trigger, use, ending, makeSound, closeDoc, openJournal, openDoc, pulse, lights(v){ DBG_LIT = v; }, scene, gait, seated, camo(p, t){ CAMO = p ? { p: new V3(...p), t: new V3(...t) } : null; }, cam, renderer,
   sim(n, dt = 1 / 60){ for (let i = 0; i < n; i++) tick(dt); },
   look(x, z, y = 1.3){ const t = new V3(x, y, z); if (mode === "fp") { cam.position.set(P.pos.x, 1.62, P.pos.z); const d = t.sub(cam.position).normalize(); P.yaw = Math.atan2(-d.x, -d.z); P.pitch = Math.asin(d.y); } else { cam.updateMatrixWorld(); const sp = t.clone().project(cam); mouse.x = (sp.x + 1) / 2 * innerWidth; mouse.y = (1 - sp.y) / 2 * innerHeight; P.face = Math.atan2(t.x - P.pos.x, t.z - P.pos.z); } updatePlayer(0, 0); },
