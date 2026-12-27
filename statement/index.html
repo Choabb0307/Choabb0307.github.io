@@ -2764,7 +2764,7 @@ const PCSS = `
 #ifdef USE_SHADOWMAP
  uniform float uPenK,uTier;
  vec2 vog(int i,float n,float a){float r=sqrt((float(i)+.5)/n),t=float(i)*2.39996+a;return r*vec2(cos(t),sin(t));}
- float getShadow(sampler2D sm,vec2 sz,float bias,float rad,vec4 sc){sc.xyz/=sc.w;sc.z+=bias;if(sc.x<.005||sc.y<.005||sc.x>.995||sc.y>.995||sc.z>1.)return 1.;
+ float getShadow(sampler2D sm,vec2 sz,float bias,float rad,vec4 sc){if(vWp.z>-16.115&&vWp.z<-16.0&&vWp.y>4.1&&vWp.x>-16.6&&vWp.x<-8.3&&(abs(vWp.x+11.)>.96||vWp.y<4.86||vWp.y>6.52))return 0.;sc.xyz/=sc.w;sc.z+=bias;if(sc.x<.005||sc.y<.005||sc.x>.995||sc.y>.995||sc.z>1.)return 1.;
   float a=6.283*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));float b=0.,n=0.;
   float nb=uTier>.5?8.:4.,ns=uTier>.5?18.:9.;for(int i=0;i<8;i++){if(float(i)>=nb)break;float d=unpackRGBAToDepth(texture2D(sm,sc.xy+vog(i,nb,a)*.012));if(d<sc.z){b+=d;n+=1.;}}
   if(n<.5)return 1.;float pen=clamp((sc.z-b/n)*uPenK,.0008,.012),s=0.;
