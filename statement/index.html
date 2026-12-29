@@ -349,6 +349,7 @@ body.touch .case{grid-template-columns:repeat(6,32px);gap:4px;padding:6px}body.t
 @keyframes gk{50%{opacity:.3}}
 #bootSkip{position:fixed;right:max(18px,env(safe-area-inset-right,0px));top:calc(14px + env(safe-area-inset-top,0px));z-index:61;color:#8d8d8d;opacity:0;transition:opacity .6s;pointer-events:none}
 #bootSkip.on{opacity:.55}
+body.puzzle #inv,body.puzzle #tutp{visibility:hidden}
 body:has(#pause:not([hidden]),#read:not([hidden]),#map:not([hidden])) :is(#act,#tutp,#htut,#tip,#pa,#xh,#reticle){visibility:hidden}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .btn{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);background:transparent;padding:9px 16px;font-size:15px}
@@ -2088,7 +2089,7 @@ const PZ = { reach: 0.45, back: 0.32, set: 2.2, rounds: 6 };
 let pz = null, ty = null, pzTut = { gun: 0, hand: 0 };
 function pzChars(f, gun){ const a = shuffle([...(LOOKS[f.ans[0]] || "")]), b = shuffle([...(LOOKS[f.ans[1]] || "")]), look = []; for (let i = 0; i < 5; i++) look.push(a[i], b[i]);
   const dec = shuffle([...f.decoy.join("")]), out = [...f.ans]; for (const ch of [...look.slice(0, gun ? 4 : 6), ...dec.slice(0, gun ? 2 : 4)]) if (ch && !out.includes(ch)) out.push(ch); return shuffle(out); }
-function openPZ(b, mode){ if (state !== "play" || pz || b.done) return; if (TP.on === "board") tutEnd(); const gun = mode === "gun", f = FR[b.fi];
+function openPZ(b, mode){ if (state !== "play" || pz || b.done) return; if (TP.on) tutEnd(); const gun = mode === "gun", f = FR[b.fi];
   pz = { mode, gun, b, f, cs: [], got: [null, null], rounds: PZ.rounds, left: 0, max: 1, cool: 0, reach: null, setT: 0, setOn: false, spill: 0, done: false, cx: innerWidth * 0.5, cy: innerHeight * 0.62, beat: 0, fly: [], kick: 0 };
   if (gun) { const tmax = firstBT ? 13 : 10; firstBT = false; pz.left = pz.max = tmax; bt = pz; sfx.inhale(); if (muff && AC) muff.frequency.setTargetAtTime(900, AC.currentTime, 0.1); } else { ty = pz; setHold(false); sfx.paper(); }
   const el = $("pz"); el.hidden = false; el.className = gun ? "gun" : "hand"; document.body.classList.add("puzzle"); if (document.exitPointerLock) document.exitPointerLock();
@@ -2170,7 +2171,7 @@ function pzTick(raw){ if (!pz) return; pz.cool -= raw; pz.kick = Math.max(0, pz.
 // 視角不動，你的右手從右下角伸進畫面，像在 VR 裡伸出去的手。拿槍的時候手裡握著那把四五手槍，槍口跟著游標
 // 手和袖子用簡單的幾何拼起來：手掌是壓扁的球，每根手指三節圓柱，袖子是淺卡其色的夾克袖口
 let A3 = null;
-function arm3D(gun){ if (!A3) { try { A3 = buildArm3D(); } catch (e) { console.error(e); A3 = false; } } if (!A3) return; loadArmModel(); A3.gunMode = gun; A3.gun.visible = gun && !!A3.gunObj; A3.first = true; if (gun && !A3.gunObj && gunProto) addGun3D(); A3.gun.visible = gun && !!A3.gunObj; }
+function arm3D(gun){ if (!A3) { try { A3 = buildArm3D(); } catch (e) { console.error(e); A3 = false; } } if (!A3) return; loadArmModel(); A3.gunMode = gun; if (gun && !A3.gunObj && gunProto) addGun3D(); A3.gun.visible = gun && !!A3.gunObj; if (A3.gunObj) A3.gunObj.visible = !(A3.M && A3.M.gunN); A3.first = true; }
 function buildArm3D(){ const R = new THREE.WebGLRenderer({ canvas: $("pzC"), alpha: true, antialias: true }); R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.outputEncoding = THREE.sRGBEncoding; R.setClearColor(0x000000, 0);
   const S = new THREE.Scene(), C = new THREE.PerspectiveCamera(58, 1, 0.01, 20), lin = h => new THREE.Color(h).convertSRGBToLinear();
   S.add(new THREE.HemisphereLight(0xfff1dc, 0x15141a, 0.95)); const key = new THREE.DirectionalLight(0xffe2c0, 1.2); key.position.set(-0.8, 1.5, 1.2); S.add(key); const rim = new THREE.DirectionalLight(0xff6040, 0.8); rim.position.set(0.7, 0.3, -1.4); S.add(rim);
